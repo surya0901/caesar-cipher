@@ -3,7 +3,7 @@
 SOURCES := $(wildcard src/caesar/*.java)
 TESTS   := $(wildcard test/caesar/*.java)
 
-.PHONY: build test clean
+.PHONY: build test clean demo
 
 build: out/.built
 
@@ -16,3 +16,9 @@ test: build
 
 clean:
 	rm -rf out
+
+# The jar the demo page runs. Java 17 bytecode, so it does not depend on the JDK that built it.
+demo: $(SOURCES)
+	rm -rf out/demo && mkdir -p out/demo
+	javac --release 17 -d out/demo $(SOURCES)
+	jar --create --file demo/caesar.jar --main-class caesar.Main -C out/demo .

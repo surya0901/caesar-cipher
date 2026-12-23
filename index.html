@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Caesar cipher</title>
+    <meta name="description" content="Encrypt a message, or break one without the key" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%232f4b3a'/%3E%3C/svg%3E" />
+    <script src="https://cjrtnc.leaningtech.com/5.1/loader.js"></script>
+    <link rel="stylesheet" href="demo/demo.css" />
+    <style>
+      :root { --accent: #2f4b3a; }
+      textarea { min-height: 6rem; resize: vertical; }
+      #cipher { min-height: 4rem; font: 1rem/1.5 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+      #ranks { display: grid; gap: 0.45rem; margin: 0; padding: 0; list-style: none; }
+      #ranks li { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.75rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 0.9375rem; overflow-wrap: anywhere; }
+      #ranks li:first-child { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+      #ranks span { color: var(--soft); font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Caesar cipher</h1>
+      <p class="lede">Shift every letter along the alphabet, then break the result without knowing the key.</p>
+      <label for="plain">Message</label>
+      <textarea id="plain" spellcheck="false">Meet me by the old bridge at nine. Bring the letters, and tell no one where you are going.</textarea>
+      <div style="margin: 0.9rem 0"><label for="shift">Shift every letter by <output id="shift-out">7</output></label>
+      <input id="shift" type="range" min="0" max="25" value="7" style="width: 100%" /></div>
+      <div id="cipher" class="panel" aria-live="polite"></div>
+      <p id="status" class="status" role="status"></p>
+      <button id="crack" type="button" class="primary" disabled>Break it without the key</button>
+      <h2 id="ranks-title" hidden>Best guesses, most like English first</h2>
+      <ul id="ranks"></ul>
+      <footer>This page runs the project's own Java classes in your browser with CheerpJ. <a href="https://github.com/surya0901/caesar-cipher">Source on GitHub</a></footer>
+    </main>
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const say = (text, bad = false) => {
+        $('status').textContent = text;
+        $('status').classList.toggle('bad', bad);
+      };
+      // CheerpJ is a Java virtual machine for the browser. /app/ is its name for
+      // the web server's root, so the path below is this page's folder plus the jar.
+      const jar = `/app${new URL('demo/caesar.jar', location.href).pathname}`;
+      say('Starting Java. The first visit takes a few seconds.');
+
+      let Caesar;
+      let Cracker;
+      try {
+        await cheerpjInit({ version: 17, status: 'none' });
+        const lib = await cheerpjRunLibrary(jar);
+        Caesar = await lib.caesar.Caesar;
+        Cracker = await lib.caesar.Cracker;
+        await Caesar.encrypt('a', 1); // the first call finishes loading the classes
+        say('');
+      } catch (error) {
+        say('Java could not start. Check your connection and reload.', true);
+        throw error;
+      }
+
+      // Java calls are asynchronous here. If the text changes while one is running,
+      // go round once more afterwards instead of letting two overlap.
+      let busy = false;
+      let again = false;
+      async function encrypt() {
+        if (busy) return (again = true);
+        busy = true;
+        do {
+          again = false;
+          $('shift-out').textContent = $('shift').value;
+          $('cipher').textContent = await Caesar.encrypt($('plain').value, Number($('shift').value));
+        } while (again);
+        busy = false;
+        $('crack').disabled = !/[a-z]/i.test($('cipher').textContent);
+      }
+      function edited() {
+        $('ranks').textContent = '';
+        $('ranks-title').hidden = true;
+        encrypt();
+      }
+      $('plain').addEventListener('input', edited);
+      $('shift').addEventListener('input', edited);
+      $('crack').addEventListener('click', async () => {
+        $('crack').disabled = true;
+        say('Trying all 26 shifts.');
+        const guesses = await Cracker.rank($('cipher').textContent);
+        $('ranks').textContent = '';
+        for (let i = 0; i < 3; i += 1) {
+          const guess = await guesses.get(i);
+          const li = document.createElement('li');
+          li.append(Object.assign(document.createElement('span'), { textContent: `shift ${await guess.shift()}` }), await guess.text());
+          $('ranks').append(li);
+        }
+        $('ranks-title').hidden = false;
+        $('crack').disabled = false;
+        say('');
+      });
+      await encrypt();
+    </script>
+  </body>
+</html>
